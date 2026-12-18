@@ -23,6 +23,7 @@ private actor DelayedTransport: ByteTransport {
 
     func open() async throws { lifecycleContinuation.yield(.opened) }
     func close() async { lifecycleContinuation.yield(.closed) }
+    func reopen() async {}
 
     func send(_ bytes: [UInt8]) async throws {
         let replies = headset.respond(to: bytes)

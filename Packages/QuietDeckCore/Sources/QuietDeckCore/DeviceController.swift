@@ -62,11 +62,16 @@ public final class DeviceController {
 
     public private(set) var phase: Phase = .disconnected {
         didSet {
+            if phase != .connected {
+                isResponding = true
+            }
             if phase != oldValue {
                 onPhaseChange?(phase)
             }
         }
     }
+    /// False while connected but the last read failed, so the values shown may be old.
+    public private(set) var isResponding = true
     public private(set) var capabilities: DeviceCapabilities
     public private(set) var problem: Problem?
     /// The source that is this computer, if known.
@@ -182,7 +187,17 @@ public final class DeviceController {
     @discardableResult
     private func readState() async -> DeviceState? {
         let started = changeGeneration
-        guard let state = try? await driver.refreshState() else { return nil }
+        let state: DeviceState
+        do {
+            state = try await driver.refreshState()
+        } catch {
+            trace?("refresh failed: \(error)")
+            if phase == .connected, error as? DriverError != .notConnected, !(error is CancellationError) {
+                isResponding = false
+            }
+            return nil
+        }
+        isResponding = true
         if started == changeGeneration, requests.isEmpty {
             confirmed = state
         }
@@ -404,6 +419,7 @@ public final class DeviceController {
         switch event {
         case .stateChanged(let state):
             confirmed = state
+            isResponding = true
         case .capabilitiesChanged(let capabilities):
             self.capabilities = capabilities
         case .connectionChanged(.connected):

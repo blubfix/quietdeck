@@ -781,6 +781,16 @@
         }
       }
     },
+    "Not responding": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reagiert nicht"
+          }
+        }
+      }
+    },
     "Note": {
       "localizations": {
         "de": {

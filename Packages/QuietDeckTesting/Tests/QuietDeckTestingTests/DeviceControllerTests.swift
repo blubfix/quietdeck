@@ -39,6 +39,24 @@ private func eventually(_ condition: () async -> Bool) async -> Bool {
         #expect(controller.capabilities == Fixtures.fullCapabilities)
     }
 
+    @Test func aFailedRefreshIsShownUntilTheDeviceAnswers() async {
+        let (controller, driver) = await connected()
+        #expect(controller.isResponding)
+        await driver.failNext(with: .timeout)
+        await controller.refresh()
+        #expect(controller.phase == .connected)
+        #expect(!controller.isResponding)
+        await controller.refresh()
+        #expect(controller.isResponding)
+    }
+
+    @Test func aRefreshDuringALostConnectionIsNotAFailure() async {
+        let (controller, driver) = await connected()
+        await driver.failNext(with: .notConnected)
+        await controller.refresh()
+        #expect(controller.isResponding)
+    }
+
     @Test func aFailedConnectionIsReported() async {
         let driver = MockDriver(capabilities: Fixtures.fullCapabilities, state: Fixtures.fullState)
         await driver.failNext(with: .busy)
