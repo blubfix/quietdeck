@@ -34,6 +34,8 @@
 	<array>
 		<string>_quietdeck._tcp</string>
 	</array>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
 	<key>SUEnableAutomaticChecks</key>
 	<false/>
 	<key>SUEnableInstallerLauncherService</key>
