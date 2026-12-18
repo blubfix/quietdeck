@@ -101,6 +101,9 @@ public final class DeviceController {
     private var listener: Task<Void, Never>?
     private var poller: Task<Void, Never>?
     private var isRefreshing = false
+    /// Grows with every change the user starts. A read that began before a change can
+    /// hold values from before it, so its answer is dropped.
+    private var changeGeneration = 0
 
     /// - Parameter refreshInterval: Changes made on the device aren't reported, so the
     ///   state is read again this often.
@@ -171,9 +174,19 @@ public final class DeviceController {
         guard phase == .connected, !isRefreshing, requests.isEmpty else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        if let state = try? await driver.refreshState(), requests.isEmpty {
+        await readState()
+    }
+
+    /// Reads the device and keeps the answer, unless a change started while it was read.
+    /// Returns the answer either way, for callers that only look at its sources.
+    @discardableResult
+    private func readState() async -> DeviceState? {
+        let started = changeGeneration
+        guard let state = try? await driver.refreshState() else { return nil }
+        if started == changeGeneration, requests.isEmpty {
             confirmed = state
         }
+        return state
     }
 
     public func selectMode(_ id: ListeningMode.ID) {
@@ -227,6 +240,7 @@ public final class DeviceController {
         guard let local = localSourceID, let localStream, switchingSource == nil else { return }
         trace?("bring audio here")
         problem = nil
+        changeGeneration += 1
         switchingSource = local
         defer { switchingSource = nil }
 
@@ -256,6 +270,7 @@ public final class DeviceController {
         guard connectingSource == nil else { return }
         trace?("connect source")
         problem = nil
+        changeGeneration += 1
         connectingSource = id
         defer { connectingSource = nil }
 
@@ -269,15 +284,17 @@ public final class DeviceController {
             return
         }
 
+        // The latest read decides, even if a change in the meantime kept it from the screen.
+        var latest = confirmed.sources
         for _ in 0..<connectAttempts {
             try? await Task.sleep(for: connectPollInterval)
-            guard let state = try? await driver.refreshState() else { continue }
-            confirmed = state
+            guard let state = await readState() else { continue }
+            latest = state.sources
             if state.sources?.isConnecting == false {
                 break
             }
         }
-        let source = confirmed.sources?.sources.first { $0.id == id }
+        let source = latest?.sources.first { $0.id == id }
         trace?("connect finished: \(String(describing: source?.status))")
         if source == nil || source?.status == .remembered {
             problem = Problem(control: .connection, kind: .failed)
@@ -286,9 +303,8 @@ public final class DeviceController {
 
     private func waitUntilActive(_ id: AudioSource.ID) async -> Bool {
         for _ in 0..<takeoverAttempts {
-            if let state = try? await driver.refreshState() {
-                confirmed = state
-                if state.sources?.active?.id == id { return true }
+            if let state = await readState(), state.sources?.active?.id == id {
+                return true
             }
             try? await Task.sleep(for: takeoverPause)
         }
@@ -298,6 +314,7 @@ public final class DeviceController {
     private func submit(_ command: DeviceCommand) {
         trace?("submit \(command) phase \(phase)")
         problem = nil
+        changeGeneration += 1
         scheduler.submit(command)
     }
 

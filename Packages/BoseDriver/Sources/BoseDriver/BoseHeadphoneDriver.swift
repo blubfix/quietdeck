@@ -44,6 +44,8 @@ public actor BoseHeadphoneDriver: HeadphoneDriver {
     /// Name and firmware only change between connections, so polling doesn't read them.
     private var identity: (name: String?, firmware: String?)?
     private var listeners: [Task<Void, Never>] = []
+    /// Counts commands, so a refresh that overlapped one doesn't overwrite its result.
+    private var commandCount = 0
 
     public init(device: DiscoveredDevice, transport: any ByteTransport) {
         self.transport = transport
@@ -74,6 +76,7 @@ public actor BoseHeadphoneDriver: HeadphoneDriver {
 
     /// Reads everything. A function the device refuses is left unread, not fatal.
     public func refreshState() async throws -> DeviceState {
+        let started = commandCount
         var next = DeviceState()
         let identity = try await readIdentity()
         next.name = identity.name
@@ -89,12 +92,16 @@ public actor BoseHeadphoneDriver: HeadphoneDriver {
         audio = (try await read(BoseAddress.audioSettings)).flatMap(BoseStateCodec.audioSettings)
         apply(audio, to: &next)
 
-        state = next
+        // A command that ran meanwhile may have changed values read before it.
+        if commandCount == started {
+            state = next
+        }
         return next
     }
 
     public func perform(_ command: DeviceCommand) async throws {
         guard storedCapabilities.supports(command) else { throw DriverError.unsupported }
+        commandCount += 1
         do {
             try await execute(command)
         } catch DriverError.authenticationRequired {
