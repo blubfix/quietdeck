@@ -135,6 +135,10 @@
         _name = [device.name copy] ?: @"";
         _address = [device.addressString copy] ?: @"";
         _isConnected = device.isConnected;
+        IOBluetoothSDPServiceRecord *deviceID =
+            [device getServiceRecordForUUID:[IOBluetoothSDPUUID uuid16:kBluetoothSDPUUID16ServiceClassPnPInformation]];
+        _vendorID = [[deviceID getAttributeDataElement:0x0201] getNumberValue].unsignedShortValue;
+        _productID = [[deviceID getAttributeDataElement:0x0202] getNumberValue].unsignedShortValue;
     }
     return self;
 }

@@ -30,6 +30,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly, copy) NSString *name;
 @property (nonatomic, readonly, copy) NSString *address;
 @property (nonatomic, readonly) BOOL isConnected;
+/// From the cached Device ID record, 0 if the device has none.
+@property (nonatomic, readonly) uint16_t vendorID;
+@property (nonatomic, readonly) uint16_t productID;
 
 @end
 
