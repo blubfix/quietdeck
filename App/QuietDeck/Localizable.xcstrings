@@ -81,6 +81,16 @@
         }
       }
     },
+    "Another QuietDeck shortcut uses these keys.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes QuietDeck-Kürzel nutzt diese Tasten schon."
+          }
+        }
+      }
+    },
     "As JSON…": {
       "localizations": {
         "de": {
@@ -611,6 +621,16 @@
         }
       }
     },
+    "Include Control or Option, so other apps keep their shortcuts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm Control oder Option dazu, damit andere Apps ihre Kürzel behalten."
+          }
+        }
+      }
+    },
     "Keep the Dock icon": {
       "localizations": {
         "de": {
@@ -677,6 +697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Akku niedrig"
+          }
+        }
+      }
+    },
+    "macOS refused this shortcut, so it does nothing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat dieses Kürzel abgelehnt, deshalb tut es nichts."
           }
         }
       }
