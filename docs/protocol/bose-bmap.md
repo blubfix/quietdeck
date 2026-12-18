@@ -153,9 +153,13 @@ The device can be renamed, so it's recognized by its product ID. All reads and w
 | `[2.2]` GET | One byte, the percentage |
 | `[4.4]`, `[4.5]`, `[5.1]` GET | Same layout as the QC Ultra 2 |
 | `[5.3]` START `[02]` | PROCESSING, then RESULT, with nothing playing |
-| `[4.1]` START `[00, mac]` | PROCESSING, then `[4.2]` RESULT for the device that was dropped and `[4.1]` RESULT once connected, after about 3 seconds. With this Mac and a phone connected, connecting a tablet dropped the phone. The first byte of `[4.4]` never showed `05` during the attempt |
+| `[4.1]` START `[00, mac]` | PROCESSING, then `[4.2]` RESULT for the device that was dropped and `[4.1]` RESULT once connected, after about 3 seconds. With this Mac and a phone connected, connecting a tablet dropped the phone. The first byte of `[4.4]` never showed `05` during the attempt, so the app waits for the device to appear instead |
 | `[1.7]` GET | No answer at all, so the driver never reads it |
 | `[4.12]` GET and START | Error 4, function not supported, with `[0x82, mac]`, `[00, mac]` and `[mac]` to a connected tablet. So sources can't be switched here either |
 | `[5.1]` START | Error 5 |
 | `[1.10]`, `[2.3]` GET | Error 4 |
 | Block 31 | Error 3, function block not supported |
+
+### Bringing audio here
+
+Pausing the phone with `[5.3]` and playing silence here moved the QC35 II to this Mac after 7 to 13 seconds, longer than the QC Ultra 2 takes. It only works while the headset is the Mac's audio output. Twice the Mac had no audio device for the headset, although macOS listed it as connected with A2DP but without HFP: once after the headset had reconnected the Mac by itself, once while the phone was playing. Dropping the link from the Mac and opening it again brought the audio device back. Another time the device was there, but the Mac's output was set to its speakers. QuietDeck now reconnects in the first case and selects the headset as output in the second.

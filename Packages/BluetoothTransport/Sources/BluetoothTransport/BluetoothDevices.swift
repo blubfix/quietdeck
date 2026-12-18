@@ -49,6 +49,11 @@ public enum BluetoothDevices {
         }
     }
 
+    /// Drops the link and opens it again. Takes seconds, and the RFCOMM session drops too.
+    public static func reconnect(address: String) async -> Bool {
+        await onBackgroundThread { QDReconnectDevice(address) }
+    }
+
     private static func onBackgroundThread<Value: Sendable>(
         _ work: @escaping @Sendable () -> Value
     ) async -> Value {

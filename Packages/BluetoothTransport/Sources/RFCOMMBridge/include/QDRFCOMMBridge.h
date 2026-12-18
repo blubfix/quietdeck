@@ -55,4 +55,8 @@ NSString *_Nullable QDBluetoothHostAddress(void);
 /// Returns the devices paired with this Mac.
 NSArray<QDPairedDevice *> *QDPairedDevices(void);
 
+/// Drops the link to a device and opens it again, so macOS sets up its audio once more.
+/// Blocks for seconds, so call it off the main thread. Returns whether the link came back.
+BOOL QDReconnectDevice(NSString *address);
+
 NS_ASSUME_NONNULL_END

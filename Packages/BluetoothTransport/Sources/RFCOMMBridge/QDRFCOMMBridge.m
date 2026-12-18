@@ -182,6 +182,19 @@ NSString *QDBluetoothHostAddress(void) {
     return IOBluetoothHostController.defaultController.addressAsString;
 }
 
+BOOL QDReconnectDevice(NSString *address) {
+    IOBluetoothDevice *device = [IOBluetoothDevice deviceWithAddressString:address];
+    if (device == nil) {
+        return NO;
+    }
+    [device closeConnection];
+    // Closing finishes later. Opening before that is ignored, and the link then drops.
+    for (int i = 0; i < 40 && device.isConnected; i++) {
+        [NSThread sleepForTimeInterval:0.25];
+    }
+    return [device openConnection] == kIOReturnSuccess;
+}
+
 NSArray<QDPairedDevice *> *QDPairedDevices(void) {
     NSMutableArray<QDPairedDevice *> *result = [NSMutableArray array];
     for (IOBluetoothDevice *device in [IOBluetoothDevice pairedDevices]) {
