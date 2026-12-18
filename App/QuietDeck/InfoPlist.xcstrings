@@ -20,16 +20,6 @@
           }
         }
       }
-    },
-    "NSLocalNetworkUsageDescription": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "QuietDeck findet deine anderen Macs im lokalen Netzwerk, damit du Audio zwischen ihnen senden kannst."
-          }
-        }
-      }
     }
   },
   "version": "1.0"
