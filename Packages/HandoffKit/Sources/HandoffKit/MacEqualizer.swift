@@ -32,7 +32,7 @@ public final class MacEqualizer: @unchecked Sendable {
     // Owned by the audio thread once started: five coefficients and two state values per band,
     // then the input gain.
     private let coefficients = UnsafeMutablePointer<Float>.allocate(capacity: bandCount * 5 + 1)
-    private let history = UnsafeMutablePointer<Float>.allocate(capacity: bandCount * maxChannels * 2)
+    private let history = UnsafeMutablePointer<Float>.allocate(capacity: bandCount * maxChannels * 2 + 1)
 
     /// Called on the main thread when the equalizer starts, stops or fails.
     public var onChange: (() -> Void)?
@@ -43,7 +43,8 @@ public final class MacEqualizer: @unchecked Sendable {
     public init(headsetAddress: String) {
         outputUID = SilentOutputStream.outputUID(forHeadset: headsetAddress)
         coefficients.initialize(repeating: 0, count: Self.bandCount * 5 + 1)
-        history.initialize(repeating: 0, count: Self.bandCount * Self.maxChannels * 2)
+        history.initialize(repeating: 0, count: Self.bandCount * Self.maxChannels * 2 + 1)
+        history[Self.bandCount * Self.maxChannels * 2] = 1
         Self.flat(into: coefficients)
     }
 
@@ -200,7 +201,6 @@ public final class MacEqualizer: @unchecked Sendable {
         let outputChannels = output.reduce(0) { $0 + Int($1.mNumberChannels) }
         guard let first = output.first, outputChannels > 0, first.mNumberChannels > 0 else { return }
         let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / Int(first.mNumberChannels)
-        let inputGain = coefficients[bandCount * 5]
 
         for channel in 0..<outputChannels {
             guard let target = sample(output, channel: channel) else { continue }
@@ -210,7 +210,7 @@ public final class MacEqualizer: @unchecked Sendable {
             for frame in 0..<frames {
                 var value: Float = 0
                 if let source, frame < inputFrames {
-                    value = source.pointer[frame * source.stride] * inputGain
+                    value = source.pointer[frame * source.stride]
                 }
                 #if DEBUG
                     debugInputEnergy += value * value
@@ -225,6 +225,37 @@ public final class MacEqualizer: @unchecked Sendable {
                     value = result
                 }
                 target.pointer[frame * target.stride] = value
+            }
+        }
+        limit(
+            output, channels: outputChannels, frames: frames, release: coefficients[bandCount * 5],
+            gain: history + maxChannels * bandCount * 2)
+    }
+
+    /// Keeps boosted peaks below full scale without lowering anything else. The gain drops at
+    /// once on a peak and comes back slowly, the same for all channels so the image holds.
+    private static func limit(
+        _ output: UnsafeMutableAudioBufferListPointer,
+        channels: Int,
+        frames: Int,
+        release: Float,
+        gain: UnsafeMutablePointer<Float>
+    ) {
+        let ceiling: Float = 0.98
+        for frame in 0..<frames {
+            var peak: Float = 0
+            for channel in 0..<channels {
+                if let target = sample(output, channel: channel) {
+                    peak = max(peak, abs(target.pointer[frame * target.stride]))
+                }
+            }
+            let needed = peak > ceiling ? ceiling / peak : 1
+            gain.pointee = needed < gain.pointee ? needed : gain.pointee + (1 - gain.pointee) * release
+            guard gain.pointee < 1 else { continue }
+            for channel in 0..<channels {
+                if let target = sample(output, channel: channel) {
+                    target.pointer[frame * target.stride] *= gain.pointee
+                }
             }
         }
     }
@@ -255,7 +286,7 @@ public final class MacEqualizer: @unchecked Sendable {
         for band in 0..<bandCount {
             coefficients[band * 5] = 1
         }
-        coefficients[bandCount * 5] = 1
+        coefficients[bandCount * 5] = 0.0002
     }
 
     private static func ownProcessObject() throws -> AudioObjectID {
@@ -315,8 +346,8 @@ enum EqualizerFilter {
     static let frequencies: [Double] = [32, 64, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000]
 
     /// Shelves for the outer bands and one-octave peaks between them, from the Audio EQ
-    /// Cookbook. Five values per band: b0, b1, b2, a1, a2, normalized by a0. Then an input
-    /// gain that takes back the largest boost, so a boosted band can't clip.
+    /// Cookbook. Five values per band: b0, b1, b2, a1, a2, normalized by a0. Then the
+    /// limiter's release step per sample, for a release of about 100 ms.
     static func coefficients(gains: [Float], sampleRate: Double) -> [Float] {
         var result: [Float] = []
         let last = frequencies.count - 1
@@ -350,7 +381,6 @@ enum EqualizerFilter {
             }
             result += [c[0], c[1], c[2], c[4], c[5]].map { Float($0 / c[3]) }
         }
-        let boost = max(0, gains.max() ?? 0)
-        return result + [pow(10, -boost / 20)]
+        return result + [Float(1 - exp(-1 / (0.1 * sampleRate)))]
     }
 }

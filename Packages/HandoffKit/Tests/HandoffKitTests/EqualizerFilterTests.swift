@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import Testing
 
@@ -48,11 +49,47 @@ import Testing
         #expect(gain(of: gains, at: 16_000) > 10)
     }
 
-    @Test func theLargestBoostIsTakenBackAtTheInput() {
+    @Test func boostsDoNotLowerTheLevel() {
         var gains = [Float](repeating: 0, count: 10)
-        gains[3] = 6
-        gains[5] = -12
-        let c = EqualizerFilter.coefficients(gains: gains, sampleRate: sampleRate)
-        #expect(abs(Double(c[50]) - pow(10, -6.0 / 20)) < 0.0001)
+        gains[1] = 12
+        #expect(abs(gain(of: gains, at: 1_000)) < 0.5)
+    }
+
+    @Test func theLimiterOnlyActsOnPeaks() throws {
+        guard #available(macOS 14.2, *) else { return }
+        let flat = EqualizerFilter.coefficients(gains: Array(repeating: 0, count: 10), sampleRate: sampleRate)
+        let coefficients = UnsafeMutablePointer<Float>.allocate(capacity: flat.count)
+        coefficients.initialize(from: flat, count: flat.count)
+        let history = UnsafeMutablePointer<Float>.allocate(capacity: 10 * 8 * 2 + 1)
+        history.initialize(repeating: 0, count: 10 * 8 * 2 + 1)
+        history[10 * 8 * 2] = 1
+        defer {
+            coefficients.deallocate()
+            history.deallocate()
+        }
+
+        func run(_ samples: [Float]) -> [Float] {
+            var input = samples
+            var output = [Float](repeating: 0, count: samples.count)
+            input.withUnsafeMutableBytes { inBytes in
+                output.withUnsafeMutableBytes { outBytes in
+                    let inList = AudioBufferList.allocate(maximumBuffers: 1)
+                    let outList = AudioBufferList.allocate(maximumBuffers: 1)
+                    inList[0] = AudioBuffer(
+                        mNumberChannels: 1, mDataByteSize: UInt32(inBytes.count), mData: inBytes.baseAddress)
+                    outList[0] = AudioBuffer(
+                        mNumberChannels: 1, mDataByteSize: UInt32(outBytes.count), mData: outBytes.baseAddress)
+                    MacEqualizer.render(inList, into: outList, coefficients: coefficients, history: history)
+                    free(inList.unsafeMutablePointer)
+                    free(outList.unsafeMutablePointer)
+                }
+            }
+            return output
+        }
+
+        #expect(run([0.5, -0.5, 0.5]) == [0.5, -0.5, 0.5])
+        let loud = run([2, 0.5])
+        #expect(abs(loud[0]) <= 0.98)
+        #expect(loud[1] < 0.5)
     }
 }
